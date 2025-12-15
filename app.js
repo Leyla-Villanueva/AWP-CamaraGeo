@@ -119,14 +119,7 @@ function addPhotoToGallery(imageUrl, coords){
   const dl = document.createElement('button');
   dl.textContent = 'Descargar';
   dl.style.marginLeft = '8px';
-  dl.addEventListener('click', () => {
-    const a = document.createElement('a');
-    a.href = imageUrl;
-    a.download = `photo-${Date.now()}.jpg`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  });
+  dl.addEventListener('click', () => downloadOrShare(imageUrl));
 
   const metaRow = document.createElement('div');
   metaRow.style.display = 'flex';
@@ -201,6 +194,50 @@ window.addEventListener('beforeunload', closeCamera);
 document.addEventListener('DOMContentLoaded', () => {
     loadPhotosFromStorage();
 });
+
+// Intenta compartir/guardar la imagen en móvil, con fallback a descarga o abrir en nueva pestaña
+async function downloadOrShare(imageUrl){
+  const filename = `photo-${Date.now()}.jpg`;
+  // Primero intenta usar Web Share API (con archivos) si está disponible
+  if (navigator.canShare || navigator.share) {
+    try {
+      const res = await fetch(imageUrl);
+      const blob = await res.blob();
+      const file = new File([blob], filename, { type: blob.type });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Foto', text: 'Foto tomada desde la PWA' });
+        return;
+      }
+      // Algunos navegadores (Safari iOS) tienen navigator.share pero no comparten archivos
+      if (navigator.share) {
+        // Fallback: compartir enlace a la imagen
+        await navigator.share({ title: 'Foto', text: 'Foto tomada desde la PWA', url: imageUrl });
+        return;
+      }
+    } catch (e) {
+      // continuar a fallback
+      console.warn('Share API no disponible o falló:', e);
+    }
+  }
+
+  // Fallback: crear enlace de descarga
+  try {
+    const a = document.createElement('a');
+    a.href = imageUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    // En iOS Safari el atributo download se ignora; abrir en nueva pestaña como último recurso
+    if (navigator.userAgent.includes('iPhone') || navigator.userAgent.includes('iPad') || navigator.userAgent.includes('iPod')) {
+      window.open(imageUrl, '_blank');
+      alert('Si el archivo no se descarga automáticamente, mantén pulsada la imagen y selecciona "Guardar".');
+    }
+  } catch (e) {
+    console.warn('Descarga falló, abriendo en nueva pestaña', e);
+    window.open(imageUrl, '_blank');
+  }
+}
 
 
 //---GEOLOCALIZACIÓN 
